@@ -1,6 +1,8 @@
 # FlexTrack Dashboard
 
-React 18 + Vite dashboard for the FlexTrack knee-angle system. See the [root README](../README.md) for full project context.
+**Live → [Kushal-Chandar.github.io/Flextrack-Aarush-Demo](https://Kushal-Chandar.github.io/Flextrack-Aarush-Demo)**
+
+React 18 + Vite dashboard for the FlexTrack knee-angle system.
 
 ## Dev
 
