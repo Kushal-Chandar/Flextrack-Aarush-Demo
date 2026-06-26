@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import './theme.css'
 import { useSimulator } from './hooks/useSimulator'
+import { useWebSocket }  from './hooks/useWebSocket'
 import StatusBar    from './components/StatusBar'
 import LegModel     from './components/LegModel'
 import AngleGauge   from './components/AngleGauge'
@@ -8,14 +9,18 @@ import RepCounter   from './components/RepCounter'
 import AngleChart   from './components/AngleChart'
 import IMURawPanel  from './components/IMURawPanel'
 
-const SIM_CONNECTED = { tx1: true, tx2: true, rx: true }
+const WS_URL = 'ws://flextrack.local/ws'
 
 export default function App() {
   const [mode, setMode] = useState('sim')
-  const { frame, sessionMs } = useSimulator()
+  const { frame: simFrame, sessionMs } = useSimulator()
+  const { frame: wsFrame, connected: wsConnected } = useWebSocket(
+    mode === 'live' ? WS_URL : null
+  )
 
-  // useWebSocket will be wired in Task 10; for now always use simulator
-  const activeFrame = frame
+  const activeFrame = mode === 'live' && wsFrame ? wsFrame : simFrame
+  const liveConnected = { tx1: wsConnected, tx2: wsConnected, rx: wsConnected }
+  const simConnected  = { tx1: true, tx2: true, rx: true }
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -23,7 +28,7 @@ export default function App() {
         mode={mode}
         onToggle={() => setMode(m => m === 'sim' ? 'live' : 'sim')}
         sessionMs={sessionMs}
-        connected={SIM_CONNECTED}
+        connected={mode === 'live' ? liveConnected : simConnected}
       />
 
       <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
