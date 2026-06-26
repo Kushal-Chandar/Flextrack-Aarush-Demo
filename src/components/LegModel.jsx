@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { pitchDeg } from '../utils/quatMath'
 
-const HIP = { x: 100, y: 35 }
+const HIP = { x: 100, y: 25 }
 const THIGH_LEN = 115
 const SHANK_LEN = 105
 
@@ -23,7 +23,7 @@ export default memo(function LegModel({ q_thigh, q_shank }) {
   return (
     <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
       <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8, alignSelf: 'flex-start' }}>LEG MODEL</p>
-      <svg viewBox="0 0 200 235" width="100%" style={{ maxWidth: 175 }}>
+      <svg viewBox="0 0 200 260" width="100%" style={{ maxWidth: 175 }}>
         {/* shadow/glow effect behind segments */}
         <line
           x1={HIP.x} y1={HIP.y}

@@ -30,9 +30,10 @@ export default memo(function AngleGauge({ angle }) {
   const needle = needlePoint(angle)
   const color  = arcColor(angle)
 
-  // Both paths: sweep=0 (CCW in SVG = upward arc). large-arc=0 = upper semicircle.
-  const bgPath   = `M ${CX - R} ${CY} A ${R} ${R} 0 0 0 ${CX + R} ${CY}`
-  const fillPath = `M ${CX - R} ${CY} A ${R} ${R} 0 0 0 ${needle.x.toFixed(2)} ${needle.y.toFixed(2)}`
+  // bgPath: sweep=1 (CW in SVG) = upper semicircle. sweep=0 = lower (wrong).
+  // fillPath: sweep=1 + large-arc=0 = unambiguous small CW arc from left to needle.
+  const bgPath   = `M ${CX - R} ${CY} A ${R} ${R} 0 0 1 ${CX + R} ${CY}`
+  const fillPath = `M ${CX - R} ${CY} A ${R} ${R} 0 0 1 ${needle.x.toFixed(2)} ${needle.y.toFixed(2)}`
 
   const t30  = tick(30)
   const t90  = tick(90)
@@ -41,7 +42,7 @@ export default memo(function AngleGauge({ angle }) {
   return (
     <div className="card" style={{ flex: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <svg viewBox="0 0 200 112" width="100%">
-        <path d={bgPath} fill="none" stroke="#2a2a2a" strokeWidth={14} strokeLinecap="round" />
+        <path d={bgPath} fill="none" stroke="#2a2a2a" strokeWidth={14} strokeLinecap="butt" />
         {angle > 0.5 && (
           <path d={fillPath} fill="none" stroke={color} strokeWidth={14} strokeLinecap="round" />
         )}

@@ -33,30 +33,19 @@ export default function App() {
         connected={mode === 'live' ? liveConnected : SIM_CONNECTED}
       />
 
-      {/* Top row — display: flex on wrappers so .card children with flex:1 fill equal height */}
-      <div style={{ display: 'flex', gap: 14, marginBottom: 14 }}>
-        <div style={{ flex: 1, display: 'flex' }}>
-          <LegModel q_thigh={activeFrame.q_thigh} q_shank={activeFrame.q_shank} />
-        </div>
-        <div style={{ flex: 1, display: 'flex' }}>
-          <AngleGauge angle={activeFrame.angle} />
-        </div>
-        <div style={{ flex: 1, display: 'flex' }}>
-          <RepCounter angle={activeFrame.angle} key={mode} />
-        </div>
+      <div className="top-row">
+        <LegModel q_thigh={activeFrame.q_thigh} q_shank={activeFrame.q_shank} />
+        <AngleGauge angle={activeFrame.angle} />
+        <RepCounter angle={activeFrame.angle} key={mode} />
       </div>
 
       <div style={{ marginBottom: 14 }}>
         <AngleChart frame={activeFrame} key={mode} />
       </div>
 
-      <div style={{ display: 'flex', gap: 14 }}>
-        <div style={{ flex: 1 }}>
-          <IMURawPanel label="THIGH" q={activeFrame.q_thigh} />
-        </div>
-        <div style={{ flex: 1 }}>
-          <IMURawPanel label="SHANK" q={activeFrame.q_shank} />
-        </div>
+      <div className="imu-row">
+        <IMURawPanel label="THIGH" q={activeFrame.q_thigh} />
+        <IMURawPanel label="SHANK" q={activeFrame.q_shank} />
       </div>
     </div>
   )
