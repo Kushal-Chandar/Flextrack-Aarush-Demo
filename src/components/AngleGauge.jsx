@@ -1,10 +1,10 @@
-const CX = 100, CY = 100, R = 80
-const START = { x: CX - R, y: CY }   // left  = 0°
-const END   = { x: CX + R, y: CY }   // right = 180°
+import { memo } from 'react'
+
+const CX = 100, CY = 92, R = 78
 
 function arcColor(angle) {
-  if (angle < 30)  return '#22c55e'
-  if (angle < 90)  return '#f97316'
+  if (angle < 30) return '#22c55e'
+  if (angle < 90) return '#f97316'
   return '#ef4444'
 }
 
@@ -16,32 +16,47 @@ function needlePoint(angle) {
   }
 }
 
-export default function AngleGauge({ angle }) {
+function tick(angleDeg) {
+  const rad = ((180 - angleDeg) * Math.PI) / 180
+  return {
+    x1: CX + (R - 9) * Math.cos(rad),
+    y1: CY - (R - 9) * Math.sin(rad),
+    x2: CX + (R + 3) * Math.cos(rad),
+    y2: CY - (R + 3) * Math.sin(rad),
+  }
+}
+
+export default memo(function AngleGauge({ angle }) {
   const needle = needlePoint(angle)
-  const largeArc = 0
-  // arc from left (0°) counterclockwise in SVG = upward through top
-  const fillPath = `M ${START.x} ${START.y} A ${R} ${R} 0 ${largeArc} 0 ${needle.x.toFixed(2)} ${needle.y.toFixed(2)}`
-  const bgPath   = `M ${START.x} ${START.y} A ${R} ${R} 0 1 0 ${END.x} ${END.y}`
+  const color  = arcColor(angle)
+
+  // Both paths: sweep=0 (CCW in SVG = upward arc). large-arc=0 = upper semicircle.
+  const bgPath   = `M ${CX - R} ${CY} A ${R} ${R} 0 0 0 ${CX + R} ${CY}`
+  const fillPath = `M ${CX - R} ${CY} A ${R} ${R} 0 0 0 ${needle.x.toFixed(2)} ${needle.y.toFixed(2)}`
+
+  const t30  = tick(30)
+  const t90  = tick(90)
+  const t150 = tick(150)
 
   return (
-    <div className="card" style={{ textAlign: 'center' }}>
-      <svg viewBox="0 0 200 130" width="100%" style={{ maxWidth: 260 }}>
-        {/* background track */}
-        <path d={bgPath} fill="none" stroke="#333" strokeWidth={10} strokeLinecap="round" />
-        {/* filled arc */}
-        {angle > 0 && (
-          <path d={fillPath} fill="none" stroke={arcColor(angle)} strokeWidth={10} strokeLinecap="round" />
+    <div className="card" style={{ flex: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+      <svg viewBox="0 0 200 112" width="100%">
+        <path d={bgPath} fill="none" stroke="#2a2a2a" strokeWidth={14} strokeLinecap="round" />
+        {angle > 0.5 && (
+          <path d={fillPath} fill="none" stroke={color} strokeWidth={14} strokeLinecap="round" />
         )}
-        {/* needle dot */}
-        <circle cx={needle.x} cy={needle.y} r={6} fill={arcColor(angle)} />
-        {/* center label */}
-        <text x={CX} y={CY + 8} textAnchor="middle" fontSize={28} fontWeight="bold" fill="#fff">
+        <line {...t30}  stroke="#22c55e" strokeWidth={2.5} />
+        <line {...t90}  stroke="#f97316" strokeWidth={2.5} />
+        <line {...t150} stroke="#ef4444" strokeWidth={2.5} />
+        <circle cx={needle.x} cy={needle.y} r={7} fill={color} />
+        <circle cx={needle.x} cy={needle.y} r={3} fill="#fff" />
+        <text x={CX} y={CY + 4} textAnchor="middle" fontSize={34} fontWeight="900" fill="#fff">
           {Math.round(angle)}°
         </text>
-        <text x={CX} y={CY + 24} textAnchor="middle" fontSize={10} fill="var(--muted)">
+        <text x={CX} y={CY + 20} textAnchor="middle" fontSize={9} fill="var(--muted)" letterSpacing={2}>
           KNEE FLEXION
         </text>
       </svg>
     </div>
   )
-}
+})

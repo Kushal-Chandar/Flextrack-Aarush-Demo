@@ -1,3 +1,5 @@
+import { memo } from 'react'
+
 function pad(n) { return String(n).padStart(2, '0') }
 
 function formatTime(ms) {
@@ -7,33 +9,36 @@ function formatTime(ms) {
 
 function NodeDot({ label, active }) {
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: active ? '#e5e7eb' : '#6b7280' }}>
       <span style={{
-        width: 8, height: 8, borderRadius: '50%',
-        background: active ? '#22c55e' : '#ef4444',
+        width: 7, height: 7, borderRadius: '50%',
+        background: active ? '#22c55e' : '#374151',
         display: 'inline-block',
+        boxShadow: active ? '0 0 6px #22c55e80' : 'none',
       }} />
       {label}
     </span>
   )
 }
 
-export default function StatusBar({ mode, onToggle, sessionMs, connected }) {
+export default memo(function StatusBar({ mode, onToggle, sessionMs, connected }) {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 16,
-      background: 'var(--surface)', borderRadius: 12, padding: '10px 16px',
-      marginBottom: 16,
+      background: 'var(--surface)', borderRadius: 12, padding: '12px 20px',
+      marginBottom: 16, borderBottom: '1px solid #252525',
     }}>
-      <span style={{ fontWeight: 700, fontSize: 18, color: 'var(--accent)', flex: 1 }}>
+      <span style={{ fontWeight: 800, fontSize: 20, color: 'var(--accent)', flex: 1, letterSpacing: -0.5 }}>
         FlexTrack
       </span>
 
-      <NodeDot label="TX1" active={connected.tx1} />
-      <NodeDot label="TX2" active={connected.tx2} />
-      <NodeDot label="RX"  active={connected.rx}  />
+      <div style={{ display: 'flex', gap: 14 }}>
+        <NodeDot label="TX1" active={connected.tx1} />
+        <NodeDot label="TX2" active={connected.tx2} />
+        <NodeDot label="RX"  active={connected.rx}  />
+      </div>
 
-      <span style={{ fontFamily: 'monospace', fontSize: 14, color: 'var(--muted)' }}>
+      <span style={{ fontFamily: 'monospace', fontSize: 13, color: 'var(--muted)', minWidth: 42, textAlign: 'center' }}>
         {formatTime(sessionMs)}
       </span>
 
@@ -41,12 +46,13 @@ export default function StatusBar({ mode, onToggle, sessionMs, connected }) {
         onClick={onToggle}
         style={{
           background: mode === 'sim' ? '#f97316' : '#22c55e',
-          color: '#000', fontWeight: 700, fontSize: 12,
-          border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer',
+          color: '#000', fontWeight: 800, fontSize: 11,
+          border: 'none', borderRadius: 6, padding: '5px 12px',
+          cursor: 'pointer', letterSpacing: 1,
         }}
       >
         {mode === 'sim' ? '● SIM' : '● LIVE'}
       </button>
     </div>
   )
-}
+})

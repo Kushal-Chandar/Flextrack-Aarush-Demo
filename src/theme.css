@@ -22,4 +22,5 @@ body {
   background: var(--surface);
   border-radius: 12px;
   padding: 16px;
+  border: 1px solid #252525;
 }

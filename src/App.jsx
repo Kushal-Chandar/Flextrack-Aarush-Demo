@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import './theme.css'
 import { useSimulator } from './hooks/useSimulator'
 import { useWebSocket }  from './hooks/useWebSocket'
@@ -22,32 +22,35 @@ export default function App() {
   const activeFrame = mode === 'live' && wsConnected && wsFrame ? wsFrame : simFrame
   const liveConnected = { tx1: wsConnected, tx2: wsConnected, rx: wsConnected }
 
+  const handleToggle = useCallback(() => setMode(m => m === 'sim' ? 'live' : 'sim'), [])
+
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto' }}>
       <StatusBar
         mode={mode}
-        onToggle={() => setMode(m => m === 'sim' ? 'live' : 'sim')}
+        onToggle={handleToggle}
         sessionMs={sessionMs}
         connected={mode === 'live' ? liveConnected : SIM_CONNECTED}
       />
 
-      <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
-        <div style={{ flex: 1 }}>
+      {/* Top row — display: flex on wrappers so .card children with flex:1 fill equal height */}
+      <div style={{ display: 'flex', gap: 14, marginBottom: 14 }}>
+        <div style={{ flex: 1, display: 'flex' }}>
           <LegModel q_thigh={activeFrame.q_thigh} q_shank={activeFrame.q_shank} />
         </div>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, display: 'flex' }}>
           <AngleGauge angle={activeFrame.angle} />
         </div>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, display: 'flex' }}>
           <RepCounter angle={activeFrame.angle} key={mode} />
         </div>
       </div>
 
-      <div style={{ marginBottom: 16 }}>
+      <div style={{ marginBottom: 14 }}>
         <AngleChart frame={activeFrame} key={mode} />
       </div>
 
-      <div style={{ display: 'flex', gap: 16 }}>
+      <div style={{ display: 'flex', gap: 14 }}>
         <div style={{ flex: 1 }}>
           <IMURawPanel label="THIGH" q={activeFrame.q_thigh} />
         </div>
