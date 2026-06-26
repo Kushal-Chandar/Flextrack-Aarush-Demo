@@ -13,8 +13,14 @@ npm test        # Vitest
 
 ## Deploy
 
+Only `dashboard/` is pushed to GitHub via git subtree (see root README). From the repo root:
+
 ```bash
-npm run deploy  # builds + pushes dist/ to gh-pages branch
+# push source code
+git subtree push --prefix=dashboard origin master
+
+# push built site to gh-pages branch
+cd dashboard && npm run deploy
 ```
 
 ## Production build
