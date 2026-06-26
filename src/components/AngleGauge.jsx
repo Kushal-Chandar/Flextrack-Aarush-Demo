@@ -18,14 +18,14 @@ function needlePoint(angle) {
 
 export default function AngleGauge({ angle }) {
   const needle = needlePoint(angle)
-  const largeArc = angle > 90 ? 1 : 0
+  const largeArc = 0
   // arc from left (0°) counterclockwise in SVG = upward through top
   const fillPath = `M ${START.x} ${START.y} A ${R} ${R} 0 ${largeArc} 0 ${needle.x.toFixed(2)} ${needle.y.toFixed(2)}`
   const bgPath   = `M ${START.x} ${START.y} A ${R} ${R} 0 1 0 ${END.x} ${END.y}`
 
   return (
     <div className="card" style={{ textAlign: 'center' }}>
-      <svg viewBox="0 0 200 110" width="100%" style={{ maxWidth: 260 }}>
+      <svg viewBox="0 0 200 130" width="100%" style={{ maxWidth: 260 }}>
         {/* background track */}
         <path d={bgPath} fill="none" stroke="#333" strokeWidth={10} strokeLinecap="round" />
         {/* filled arc */}

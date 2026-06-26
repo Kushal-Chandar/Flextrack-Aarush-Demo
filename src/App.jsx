@@ -19,7 +19,7 @@ export default function App() {
     mode === 'live' ? WS_URL : null
   )
 
-  const activeFrame = mode === 'live' && wsFrame ? wsFrame : simFrame
+  const activeFrame = mode === 'live' && wsConnected && wsFrame ? wsFrame : simFrame
   const liveConnected = { tx1: wsConnected, tx2: wsConnected, rx: wsConnected }
 
   return (
@@ -39,12 +39,12 @@ export default function App() {
           <AngleGauge angle={activeFrame.angle} />
         </div>
         <div style={{ flex: 1 }}>
-          <RepCounter angle={activeFrame.angle} />
+          <RepCounter angle={activeFrame.angle} key={mode} />
         </div>
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <AngleChart frame={activeFrame} />
+        <AngleChart frame={activeFrame} key={mode} />
       </div>
 
       <div style={{ display: 'flex', gap: 16 }}>

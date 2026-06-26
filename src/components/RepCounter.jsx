@@ -6,11 +6,15 @@ const DEBOUNCE = 200    // ms
 export default function RepCounter({ angle }) {
   const [reps, setReps] = useState(0)
   const [phase, setPhase] = useState('RESTING')
-  const aboveRef = useRef(false)
+  const aboveRef = useRef(null)
   const lastCrossRef = useRef(0)
 
   useEffect(() => {
     const isAbove = angle > THRESHOLD
+    if (aboveRef.current === null) {
+      aboveRef.current = isAbove
+      return
+    }
     if (isAbove === aboveRef.current) return
 
     const now = Date.now()
