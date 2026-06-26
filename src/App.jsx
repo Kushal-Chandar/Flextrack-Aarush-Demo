@@ -10,6 +10,7 @@ import AngleChart   from './components/AngleChart'
 import IMURawPanel  from './components/IMURawPanel'
 
 const WS_URL = 'ws://flextrack.local/ws'
+const SIM_CONNECTED = { tx1: true, tx2: true, rx: true }
 
 export default function App() {
   const [mode, setMode] = useState('sim')
@@ -20,7 +21,6 @@ export default function App() {
 
   const activeFrame = mode === 'live' && wsFrame ? wsFrame : simFrame
   const liveConnected = { tx1: wsConnected, tx2: wsConnected, rx: wsConnected }
-  const simConnected  = { tx1: true, tx2: true, rx: true }
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -28,7 +28,7 @@ export default function App() {
         mode={mode}
         onToggle={() => setMode(m => m === 'sim' ? 'live' : 'sim')}
         sessionMs={sessionMs}
-        connected={mode === 'live' ? liveConnected : simConnected}
+        connected={mode === 'live' ? liveConnected : SIM_CONNECTED}
       />
 
       <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
