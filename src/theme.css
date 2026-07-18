@@ -47,3 +47,79 @@ body {
 @media (min-width: 681px) and (max-width: 900px) {
   .top-row { grid-template-columns: 1fr 1fr; }
 }
+
+/* Status Bar & Responsive Controls */
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 20px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #252525;
+}
+
+.status-bar .logo {
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--accent);
+  letter-spacing: -0.5px;
+}
+
+.status-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.status-bar .timer {
+  font-family: monospace;
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 42px;
+  text-align: center;
+}
+
+.status-bar button {
+  font-weight: 800;
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  border: none;
+  transition: all 0.2s;
+}
+
+.status-bar .btn-reset {
+  background: transparent;
+  color: #fff;
+  border: 1px solid #333;
+}
+
+.status-bar .btn-mode {
+  color: #000;
+}
+
+@media (max-width: 520px) {
+  .status-bar {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  
+  .status-bar-controls {
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+  
+  .status-bar button {
+    flex: 1;
+    text-align: center;
+    padding: 8px 12px;
+  }
+}
+

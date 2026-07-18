@@ -16,7 +16,7 @@ function makeFrame(t) {
   const q_thigh = quatFromY(-20 + angle / 2)
   const q_shank = quatFromY(-20 - angle / 2)
 
-  return { timestamp: t, angle, q_thigh, q_shank }
+  return { timestamp: t, q_thigh, q_shank }
 }
 
 export function useSimulator() {
