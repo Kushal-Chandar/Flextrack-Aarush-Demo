@@ -10,23 +10,47 @@ function parseFrame(raw) {
   }
 }
 
+const RECONNECT_DELAY_MS = 1500
+
 export function useWebSocket(url) {
   const [frame, setFrame] = useState(null)
   const [connected, setConnected] = useState(false)
   const wsRef = useRef(null)
+  const retryTimerRef = useRef(null)
+  const unmountedRef = useRef(false)
 
   useEffect(() => {
     if (!url) return
-    const ws = new WebSocket(url)
-    wsRef.current = ws
-    ws.onopen    = () => setConnected(true)
-    ws.onclose   = () => setConnected(false)
-    ws.onerror   = () => setConnected(false)
-    ws.onmessage = (e) => {
-      try { setFrame(parseFrame(e.data)) }
-      catch { /* malformed frame — skip */ }
+    unmountedRef.current = false
+
+    function connect() {
+      const ws = new WebSocket(url)
+      wsRef.current = ws
+      ws.onopen  = () => setConnected(true)
+      ws.onerror = () => ws.close()
+      ws.onclose = () => {
+        setConnected(false)
+        // Auto-reconnect: without this, any drop (WiFi hiccup, phone sleep,
+        // backgrounded tab) leaves the socket dead forever.
+        // silently keeps rendering simulated data with no way back short of
+        // toggling the mode switch off and on.
+        if (!unmountedRef.current) {
+          retryTimerRef.current = setTimeout(connect, RECONNECT_DELAY_MS)
+        }
+      }
+      ws.onmessage = (e) => {
+        try { setFrame(parseFrame(e.data)) }
+        catch { /* malformed frame — skip */ }
+      }
     }
-    return () => ws.close()
+
+    connect()
+
+    return () => {
+      unmountedRef.current = true
+      clearTimeout(retryTimerRef.current)
+      wsRef.current?.close()
+    }
   }, [url])
 
   return { frame, connected }

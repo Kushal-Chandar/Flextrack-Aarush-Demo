@@ -1,4 +1,4 @@
-import { pitchDeg, quatFromY, gaussian } from './quatMath'
+import { pitchDeg, quatFromY, gaussian, quatConjugate, quatMultiply } from './quatMath'
 
 describe('quatFromY + pitchDeg roundtrip', () => {
   it('returns 0° for identity', () => {
@@ -14,6 +14,16 @@ describe('quatFromY + pitchDeg roundtrip', () => {
   it('returns -30° for negative rotation', () => {
     const q = quatFromY(-30)
     expect(pitchDeg(q)).toBeCloseTo(-30, 1)
+  })
+})
+
+describe('relative quaternion operations', () => {
+  it('correctly calculates relative pitch angle using conjugate and multiply', () => {
+    const q_thigh = quatFromY(45)
+    const q_shank = quatFromY(-45)
+    const q_thigh_inv = quatConjugate(q_thigh)
+    const q_rel = quatMultiply(q_thigh_inv, q_shank)
+    expect(pitchDeg(q_rel)).toBeCloseTo(-90, 1)
   })
 })
 

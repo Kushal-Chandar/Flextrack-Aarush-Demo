@@ -11,6 +11,21 @@ export function pitchDeg({ i, j, k, r }) {
   return rad * (180 / Math.PI)
 }
 
+// Conjugate of a quaternion: q* = { -i, -j, -k, r }
+export function quatConjugate(q) {
+  return { i: -q.i, j: -q.j, k: -q.k, r: q.r }
+}
+
+// Quaternion multiplication (Hamilton product): a * b
+export function quatMultiply(a, b) {
+  return {
+    r: a.r * b.r - a.i * b.i - a.j * b.j - a.k * b.k,
+    i: a.r * b.i + a.i * b.r + a.j * b.k - a.k * b.j,
+    j: a.r * b.j - a.i * b.k + a.j * b.r + a.k * b.i,
+    k: a.r * b.k + a.i * b.j - a.j * b.i + a.k * b.r
+  }
+}
+
 // Box-Muller standard normal sample
 export function gaussian() {
   let u = 0, v = 0
@@ -18,3 +33,4 @@ export function gaussian() {
   while (v === 0) v = Math.random()
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
 }
+

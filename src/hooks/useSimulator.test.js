@@ -1,5 +1,6 @@
 import { renderHook, act } from '@testing-library/react'
 import { useSimulator } from './useSimulator'
+import { pitchDeg, quatConjugate, quatMultiply } from '../utils/quatMath'
 
 describe('useSimulator', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -9,7 +10,7 @@ describe('useSimulator', () => {
     const { result } = renderHook(() => useSimulator())
     const { frame } = result.current
     expect(frame).toHaveProperty('timestamp')
-    expect(frame).toHaveProperty('angle')
+    expect(frame).not.toHaveProperty('angle')
     expect(frame).toHaveProperty('q_thigh')
     expect(frame).toHaveProperty('q_shank')
     expect(frame.q_thigh).toHaveProperty('i')
@@ -18,11 +19,15 @@ describe('useSimulator', () => {
     expect(frame.q_thigh).toHaveProperty('r')
   })
 
-  it('angle stays within 0–180°', () => {
+  it('angle calculated from quaternions stays within 0–180°', () => {
     const { result } = renderHook(() => useSimulator())
     act(() => vi.advanceTimersByTime(5000))
-    expect(result.current.frame.angle).toBeGreaterThanOrEqual(0)
-    expect(result.current.frame.angle).toBeLessThanOrEqual(180)
+    const { q_thigh, q_shank } = result.current.frame
+    const q_thigh_inv = quatConjugate(q_thigh)
+    const q_rel = quatMultiply(q_thigh_inv, q_shank)
+    const angle = Math.abs(pitchDeg(q_rel))
+    expect(angle).toBeGreaterThanOrEqual(0)
+    expect(angle).toBeLessThanOrEqual(180)
   })
 
   it('sessionMs increments over time', () => {

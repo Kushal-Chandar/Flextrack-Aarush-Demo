@@ -1,15 +1,28 @@
 import { useState, useEffect, useRef, memo } from 'react'
-import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, ReferenceLine } from 'recharts'
 
 const MAX_POINTS = 100   // 10s × 10Hz
+const CX = 500, CY = 160
+const xMin = 35
+const xMax = 490
+const yMin = 10
+const yMax = 140
+const plotWidth = xMax - xMin
+const plotHeight = yMax - yMin
+
+const y30 = yMax - (30 / 180) * plotHeight
+const y90 = yMax - (90 / 180) * plotHeight
 
 export default memo(function AngleChart({ frame }) {
   const [data, setData] = useState([])
   const tickRef = useRef(0)
+  const svgRef = useRef(null)
+  const [hoveredPoint, setHoveredPoint] = useState(null)
+  const [hoverX, setHoverX] = useState(0)
+  const [hoverY, setHoverY] = useState(0)
 
   useEffect(() => {
     if (!frame) return
-    // Throttle Recharts to 10Hz (every 5th of 50Hz) — biggest perf win
+    // Throttle data to 10Hz (every 5th of 50Hz) — biggest perf win
     tickRef.current = (tickRef.current + 1) % 5
     if (tickRef.current !== 0) return
     setData(prev => {
@@ -18,43 +31,193 @@ export default memo(function AngleChart({ frame }) {
     })
   }, [frame])
 
+  const tMin = data.length > 0 ? data[0].t : 0
+  const tMax = data.length > 0 ? data[data.length - 1].t : 10
+  const tRange = tMax - tMin || 1
+
+  // Map data to SVG points
+  const points = data.map((d) => {
+    const x = xMin + ((d.t - tMin) / tRange) * plotWidth
+    const y = yMax - (d.angle / 180) * plotHeight
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+  const pathD = points.length > 0 ? `M ${points.join(' L ')}` : ''
+
+  const handleMouseMove = (e) => {
+    if (!data || data.length === 0 || !svgRef.current) return
+    const rect = svgRef.current.getBoundingClientRect()
+    const clientX = e.clientX - rect.left
+    const svgX = (clientX / rect.width) * CX
+
+    if (svgX < xMin || svgX > xMax) {
+      setHoveredPoint(null)
+      return
+    }
+
+    let closestIndex = 0
+    let minDiff = Infinity
+
+    data.forEach((d, i) => {
+      const x = xMin + ((d.t - tMin) / tRange) * plotWidth
+      const diff = Math.abs(x - svgX)
+      if (diff < minDiff) {
+        minDiff = diff
+        closestIndex = i
+      }
+    })
+
+    const activeD = data[closestIndex]
+    const activeX = xMin + ((activeD.t - tMin) / tRange) * plotWidth
+    const activeY = yMax - (activeD.angle / 180) * plotHeight
+
+    setHoveredPoint(activeD)
+    setHoverX(activeX)
+    setHoverY(activeY)
+  }
+
+  const handleMouseLeave = () => {
+    setHoveredPoint(null)
+  }
+
+  // Generate middle tick
+  const tMid = tMin + tRange / 2
+
   return (
     <div className="card">
       <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>ANGLE OVER TIME</p>
-      <ResponsiveContainer width="100%" height={160}>
-        <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-          <XAxis
-            dataKey="t"
-            type="number"
-            domain={['dataMin', 'dataMax']}
-            tickFormatter={v => `${v.toFixed(0)}s`}
-            stroke="#333"
-            tick={{ fontSize: 10, fill: '#6b7280' }}
+      <div style={{ position: 'relative', width: '100%', height: 160 }}>
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${CX} ${CY}`}
+          width="100%"
+          height="100%"
+          onMouseMove={handleMouseMove}
+          onMouseLeave={handleMouseLeave}
+          style={{ overflow: 'visible', cursor: 'crosshair' }}
+        >
+          {/* Y Axis Gridlines & Labels */}
+          {[0, 30, 90, 150, 180].map((val) => {
+            const y = yMax - (val / 180) * plotHeight
+            return (
+              <g key={val}>
+                <line
+                  x1={xMin}
+                  y1={y}
+                  x2={xMax}
+                  y2={y}
+                  stroke="#222"
+                  strokeWidth={1}
+                />
+                <text
+                  x={xMin - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  fontSize={10}
+                  fill="#6b7280"
+                  fontFamily="sans-serif"
+                >
+                  {val}°
+                </text>
+              </g>
+            )
+          })}
+
+          {/* Reference Lines */}
+          <line
+            x1={xMin}
+            y1={y30}
+            x2={xMax}
+            y2={y30}
+            stroke="#22c55e"
+            strokeDasharray="3,3"
+            strokeOpacity={0.4}
+            strokeWidth={1.5}
           />
-          <YAxis
-            domain={[0, 180]}
-            ticks={[0, 30, 90, 150, 180]}
-            stroke="#333"
-            tick={{ fontSize: 10, fill: '#6b7280' }}
-            width={28}
-          />
-          <ReferenceLine y={30}  stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.4} />
-          <ReferenceLine y={90}  stroke="#f97316" strokeDasharray="3 3" strokeOpacity={0.4} />
-          <Line
-            type="monotone"
-            dataKey="angle"
+          <line
+            x1={xMin}
+            y1={y90}
+            x2={xMax}
+            y2={y90}
             stroke="#f97316"
-            dot={false}
-            strokeWidth={2}
-            isAnimationActive={false}
+            strokeDasharray="3,3"
+            strokeOpacity={0.4}
+            strokeWidth={1.5}
           />
-          <Tooltip
-            contentStyle={{ background: '#111', border: '1px solid #333', fontSize: 11, borderRadius: 6 }}
-            formatter={v => [`${v.toFixed(1)}°`, 'Angle']}
-            labelFormatter={v => `t = ${Number(v).toFixed(1)}s`}
-          />
-        </LineChart>
-      </ResponsiveContainer>
+
+          {/* X Axis */}
+          <line x1={xMin} y1={yMax} x2={xMax} y2={yMax} stroke="#333" strokeWidth={1} />
+          
+          {/* X Axis Labels */}
+          {data.length > 0 && (
+            <>
+              <text x={xMin} y={yMax + 14} textAnchor="start" fontSize={10} fill="#6b7280">{tMin.toFixed(0)}s</text>
+              <text x={xMin + plotWidth / 2} y={yMax + 14} textAnchor="middle" fontSize={10} fill="#6b7280">{tMid.toFixed(0)}s</text>
+              <text x={xMax} y={yMax + 14} textAnchor="end" fontSize={10} fill="#6b7280">{tMax.toFixed(0)}s</text>
+            </>
+          )}
+
+          {/* Sparkline Path */}
+          {pathD && (
+            <path
+              d={pathD}
+              fill="none"
+              stroke="#f97316"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+
+          {/* Hover state vertical indicator line and highlight dot */}
+          {hoveredPoint && (
+            <>
+              <line
+                x1={hoverX}
+                y1={yMin}
+                x2={hoverX}
+                y2={yMax}
+                stroke="#4b5563"
+                strokeWidth={1}
+                strokeDasharray="2,2"
+              />
+              <circle
+                cx={hoverX}
+                cy={hoverY}
+                r={4}
+                fill="#f97316"
+                stroke="#1a1a1a"
+                strokeWidth={1.5}
+              />
+            </>
+          )}
+        </svg>
+
+        {/* Custom Tooltip Card absolute overlay */}
+        {hoveredPoint && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 10,
+              left: hoverX > CX / 2 ? `${(hoverX / CX) * 100 - 24}%` : `${(hoverX / CX) * 100 + 4}%`,
+              transform: hoverX > CX / 2 ? 'translateX(-100%)' : 'none',
+              background: '#111',
+              border: '1px solid #333',
+              borderRadius: 6,
+              padding: '6px 10px',
+              pointerEvents: 'none',
+              zIndex: 100,
+              boxShadow: '0 4px 6px rgba(0,0,0,0.3)',
+            }}
+          >
+            <div style={{ fontSize: 9, color: 'var(--muted)', marginBottom: 2 }}>
+              t = {hoveredPoint.t.toFixed(1)}s
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 'bold', color: '#fff' }}>
+              Angle: {hoveredPoint.angle.toFixed(1)}°
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 })
