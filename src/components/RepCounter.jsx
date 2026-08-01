@@ -1,37 +1,39 @@
 import { useState, useEffect, useRef, memo } from 'react'
 
-const THRESHOLD = 30    // degrees
-const DEBOUNCE = 200    // ms
+// Knee angle goes from 180° (straight) down to ~90° (fully bent).
+// A rep = leg goes below BENT threshold then comes back above STRAIGHT threshold.
+// Hysteresis between the two thresholds prevents double-counting at the turnaround.
+const BENT_THRESHOLD     = 120  // angle must DROP below this to start a rep
+const STRAIGHT_THRESHOLD = 155  // angle must RISE above this to complete a rep
+const DEBOUNCE_MS        = 300  // ignore crossings faster than this
 
 export default memo(function RepCounter({ angle }) {
   const [reps, setReps] = useState(0)
-  const [phase, setPhase] = useState('RESTING')
-  const aboveRef = useRef(null)
-  const lastCrossRef = useRef(0)
+  const [phase, setPhase] = useState('WAITING')
+  const phaseRef       = useRef('WAITING')   // 'WAITING' | 'BENT'
+  const lastCrossRef   = useRef(0)
 
   useEffect(() => {
-    const isAbove = angle > THRESHOLD
-    if (aboveRef.current === null) {
-      aboveRef.current = isAbove
-      return
-    }
-    if (isAbove === aboveRef.current) return
-
     const now = Date.now()
-    if (now - lastCrossRef.current < DEBOUNCE) return
+    if (now - lastCrossRef.current < DEBOUNCE_MS) return
 
-    aboveRef.current = isAbove
-    lastCrossRef.current = now
-
-    if (isAbove) {
+    if (phaseRef.current === 'WAITING' && angle < BENT_THRESHOLD) {
+      // Leg has bent enough — start counting this rep
+      phaseRef.current = 'BENT'
+      lastCrossRef.current = now
       setPhase('FLEXING')
+    } else if (phaseRef.current === 'BENT' && angle > STRAIGHT_THRESHOLD) {
+      // Leg has straightened back — rep complete
+      phaseRef.current = 'WAITING'
+      lastCrossRef.current = now
       setReps(r => r + 1)
-    } else {
       setPhase('EXTENDING')
     }
   }, [angle])
 
-  const phaseColor = phase === 'FLEXING' ? '#f97316' : phase === 'EXTENDING' ? '#6b7280' : '#374151'
+  const phaseColor = phase === 'FLEXING'   ? '#f97316'
+                   : phase === 'EXTENDING' ? '#22c55e'
+                   : '#374151'
 
   return (
     <div className="card" style={{ flex: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
@@ -45,3 +47,4 @@ export default memo(function RepCounter({ angle }) {
     </div>
   )
 })
+

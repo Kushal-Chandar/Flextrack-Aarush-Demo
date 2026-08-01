@@ -1,24 +1,23 @@
 import { memo } from 'react'
-import { pitchDeg } from '../utils/quatMath'
 
 const HIP = { x: 100, y: 25 }
 const THIGH_LEN = 115
 const SHANK_LEN = 105
 
-function segmentEnd(origin, lengthPx, pitchDegVal) {
-  const rad = (pitchDegVal * Math.PI) / 180
-  return {
-    x: origin.x + lengthPx * Math.sin(rad),
-    y: origin.y + lengthPx * Math.cos(rad),
+export default memo(function LegModel({ angle }) {
+  // angle = 180° → straight leg, angle = 90° → 90° flex, etc.
+  // Thigh always points straight down in the SVG.
+  // Shank is rotated by (180 - angle) relative to the thigh direction.
+  const flexRad = ((180 - angle) * Math.PI) / 180
+
+  const knee = {
+    x: HIP.x,
+    y: HIP.y + THIGH_LEN,
   }
-}
-
-export default memo(function LegModel({ q_thigh, q_shank }) {
-  const thighPitch = pitchDeg(q_thigh)
-  const shankPitch = pitchDeg(q_shank)
-
-  const knee  = segmentEnd(HIP, THIGH_LEN, thighPitch)
-  const ankle = segmentEnd(knee, SHANK_LEN, shankPitch)
+  const ankle = {
+    x: knee.x + SHANK_LEN * Math.sin(flexRad),
+    y: knee.y + SHANK_LEN * Math.cos(flexRad),
+  }
 
   return (
     <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
