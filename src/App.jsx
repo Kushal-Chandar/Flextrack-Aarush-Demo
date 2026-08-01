@@ -1,8 +1,9 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import './theme.css'
 import { useSimulator } from './hooks/useSimulator'
-import { useWebSocket }  from './hooks/useWebSocket'
-import { pitchDeg, quatConjugate, quatMultiply } from './utils/quatMath'
+
+import { useSSE } from './hooks/useSSE'
+import { totalAngleDeg, quatConjugate, quatMultiply } from './utils/quatMath'
 import StatusBar    from './components/StatusBar'
 import LegModel     from './components/LegModel'
 import AngleGauge   from './components/AngleGauge'
@@ -13,15 +14,17 @@ import IMURawPanel  from './components/IMURawPanel'
 // Hardcoded to the S3 receiver's fixed SoftAP IP rather than
 // mDNS — mDNS resolution is unreliable on Android/some browsers, and this
 // dashboard only ever runs on the S3's own hotspot when live
-const WS_URL = 'ws://192.168.4.1/ws'
-const SIM_CONNECTED = { tx1: true, tx2: true, rx: true }
+const SSE_URL = 'http://192.168.4.1/events'
 
 export default function App() {
-  const [mode, setMode] = useState('sim')
+  const [mode, setMode]       = useState('sim')
   const [resetKey, setResetKey] = useState(0)
+  const calibRef              = useRef(null)   // { q_thigh_inv, q_shank } captured at calibration
+  const [isCalibrated, setIsCalibrated] = useState(false)
+
   const { frame: simFrame, sessionMs } = useSimulator()
-  const { frame: wsFrame, connected: wsConnected } = useWebSocket(
-    mode === 'live' ? WS_URL : null
+  const { frame: wsFrame, connected: wsConnected } = useSSE(
+    mode === 'live' ? SSE_URL : null
   )
 
   const defaultFrame = {
@@ -32,21 +35,54 @@ export default function App() {
   }
   const rawFrame = mode === 'live' ? (wsFrame || defaultFrame) : simFrame
 
-  // Knee angle = prefer pre-computed angle from ESP payload, fallback to calculating it
-  let angle = 0
-  if (rawFrame.angle !== undefined && rawFrame.angle !== null) {
+  // ── Knee angle computation ──────────────────────────────────────────────────────
+  //
+  // q_rel = q_thigh* ⊗ q_shank  (shank orientation relative to thigh)
+  //
+  // Calibrated:
+  //   q_corrected = q_ref* ⊗ q_rel        (Δ from straight position)
+  //   flexion = totalAngleDeg(q_corrected) (0° when straight)
+  //   knee_angle = 180 - flexion           (180° when straight, decreases as bent)
+  //
+  // Uncalibrated:
+  //   Show raw total rotation as fallback (user should press Calibrate first)
+  const q_thigh_conj = quatConjugate(rawFrame.q_thigh)
+  const q_rel_raw    = quatMultiply(q_thigh_conj, rawFrame.q_shank)
+
+  let angle
+  if (calibRef.current) {
+    // Δq = q_ref* ⊗ q_rel — rotation FROM straight-leg reference
+    const q_corrected = quatMultiply(quatConjugate(calibRef.current), q_rel_raw)
+    const flexion     = totalAngleDeg(q_corrected)
+    angle = Math.max(0, Math.min(180, 180 - flexion))
+  } else if (rawFrame.angle != null) {
+    // ESP-provided pre-computed angle (legacy JSON firmware)
     angle = rawFrame.angle
   } else {
-    const q_thigh_inv = quatConjugate(rawFrame.q_thigh)
-    const q_rel = quatMultiply(q_thigh_inv, rawFrame.q_shank)
-    angle = Math.abs(pitchDeg(q_rel))
+    // No calibration yet — show rough uncalibrated total rotation
+    angle = Math.max(0, 180 - totalAngleDeg(q_rel_raw))
   }
 
   const activeFrame = { ...rawFrame, angle }
-  const liveConnected = { tx1: wsConnected, tx2: wsConnected, rx: wsConnected }
 
-  const handleToggle = useCallback(() => setMode(m => m === 'sim' ? 'live' : 'sim'), [])
+  const handleToggle = useCallback(() => {
+    setMode(m => m === 'sim' ? 'live' : 'sim')
+    // Reset calibration when switching modes
+    calibRef.current = null
+    setIsCalibrated(false)
+  }, [])
+
   const handleReset = useCallback(() => setResetKey(k => k + 1), [])
+
+  // Capture current relative quaternion as the calibration reference.
+  // User should press this while the leg is fully straight.
+  const handleCalibrate = useCallback(() => {
+    // Snapshot the current raw q_rel so we can subtract it going forward
+    const inv = quatConjugate(rawFrame.q_thigh)
+    const rel  = quatMultiply(inv, rawFrame.q_shank)
+    calibRef.current = rel
+    setIsCalibrated(true)
+  }, [rawFrame.q_thigh, rawFrame.q_shank])
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto', position: 'relative' }}>
@@ -62,11 +98,13 @@ export default function App() {
         mode={mode}
         onToggle={handleToggle}
         onReset={handleReset}
+        onCalibrate={handleCalibrate}
+        isCalibrated={isCalibrated}
         sessionMs={sessionMs}
       />
 
       <div className="top-row">
-        <LegModel q_thigh={activeFrame.q_thigh} q_shank={activeFrame.q_shank} />
+        <LegModel angle={activeFrame.angle} />
         <AngleGauge angle={activeFrame.angle} />
         <RepCounter angle={activeFrame.angle} key={`${mode}-${resetKey}`} />
       </div>

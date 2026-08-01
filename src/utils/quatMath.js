@@ -11,6 +11,14 @@ export function pitchDeg({ i, j, k, r }) {
   return rad * (180 / Math.PI)
 }
 
+// Total rotation angle (in degrees) encoded in a quaternion — axis-agnostic.
+// Uses the shortest-arc formula: 2 * acos(|w|)
+// This is ideal for knee angle: captures flexion on any axis.
+export function totalAngleDeg({ r }) {
+  const w = Math.max(-1, Math.min(1, r))
+  return 2 * Math.acos(Math.abs(w)) * (180 / Math.PI)
+}
+
 // Conjugate of a quaternion: q* = { -i, -j, -k, r }
 export function quatConjugate(q) {
   return { i: -q.i, j: -q.j, k: -q.k, r: q.r }
