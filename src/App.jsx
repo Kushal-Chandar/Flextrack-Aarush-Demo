@@ -3,6 +3,7 @@ import './theme.css'
 import { useSimulator } from './hooks/useSimulator'
 
 import { useSSE } from './hooks/useSSE'
+import { useFPS } from './hooks/useFPS'
 import { totalAngleDeg, quatConjugate, quatMultiply } from './utils/quatMath'
 import StatusBar    from './components/StatusBar'
 import LegModel     from './components/LegModel'
@@ -11,78 +12,101 @@ import RepCounter   from './components/RepCounter'
 import AngleChart   from './components/AngleChart'
 import IMURawPanel  from './components/IMURawPanel'
 
-// Hardcoded to the S3 receiver's fixed SoftAP IP rather than
-// mDNS — mDNS resolution is unreliable on Android/some browsers, and this
-// dashboard only ever runs on the S3's own hotspot when live
-const SSE_URL = 'http://192.168.4.1/events'
+// Relative — the dashboard is served FROM the S3 itself, so /events,
+// /calibrate, /reset always resolve correctly with no hostname needed
+// (the S3 now joins a fixed hotspot via STA and gets a DHCP IP, so unlike
+// the old SoftAP setup there's no fixed IP to hardcode here even if we
+// wanted to — flextrack.local via mDNS is how you reach the page itself).
+const SSE_URL = '/events'
 
 export default function App() {
   const [mode, setMode]       = useState('sim')
   const [resetKey, setResetKey] = useState(0)
-  const calibRef              = useRef(null)   // { q_thigh_inv, q_shank } captured at calibration
-  const [isCalibrated, setIsCalibrated] = useState(false)
+  // Sim mode only — live mode's calibration lives on the ESP (see below),
+  // so it survives a page reload/reconnect instead of being lost with it.
+  const calibRef                 = useRef(null)
+  const [localIsCalibrated, setLocalIsCalibrated] = useState(false)
 
-  const { frame: simFrame, sessionMs } = useSimulator()
-  const { frame: wsFrame, connected: wsConnected } = useSSE(
+  const { frame: simFrame, sessionMs } = useSimulator(mode === 'sim')
+  const { frame: wsFrame, connected: wsConnected, msgRate, errRate } = useSSE(
     mode === 'live' ? SSE_URL : null
   )
+  const renderFps = useFPS()
 
   const defaultFrame = {
     timestamp: 0,
     q_thigh: { i: 0, j: 0, k: 0, r: 1 },
     q_shank: { i: 0, j: 0, k: 0, r: 1 },
-    angle: 0
+    angle: 0,
+    reps: 0,
+    calibrated: false,
   }
   const rawFrame = mode === 'live' ? (wsFrame || defaultFrame) : simFrame
 
-  // ── Knee angle computation ──────────────────────────────────────────────────────
+  // Mirrors rawFrame into a ref so handleCalibrate (sim mode) can read the
+  // latest quaternions without depending on rawFrame — depending on it
+  // directly would recreate the callback on every incoming frame (new
+  // object each message), breaking memo() on StatusBar.
+  const rawFrameRef = useRef(rawFrame)
+  rawFrameRef.current = rawFrame
+
+  // ── Knee angle ───────────────────────────────────────────────────────────
+  // Live mode: angle/calibration/reps are computed on the ESP (see the S3
+  // sketch's broadcast loop) and arrive pre-computed in the SSE payload —
+  // this is what makes them survive a browser reload.
+  // Sim mode: no ESP in the loop, so compute locally exactly as before.
   //
-  // q_rel = q_thigh* ⊗ q_shank  (shank orientation relative to thigh)
-  //
-  // Calibrated:
+  //   q_rel = q_thigh* ⊗ q_shank  (shank orientation relative to thigh)
   //   q_corrected = q_ref* ⊗ q_rel        (Δ from straight position)
   //   flexion = totalAngleDeg(q_corrected) (0° when straight)
   //   knee_angle = 180 - flexion           (180° when straight, decreases as bent)
-  //
-  // Uncalibrated:
-  //   Show raw total rotation as fallback (user should press Calibrate first)
-  const q_thigh_conj = quatConjugate(rawFrame.q_thigh)
-  const q_rel_raw    = quatMultiply(q_thigh_conj, rawFrame.q_shank)
-
   let angle
-  if (calibRef.current) {
-    // Δq = q_ref* ⊗ q_rel — rotation FROM straight-leg reference
-    const q_corrected = quatMultiply(quatConjugate(calibRef.current), q_rel_raw)
-    const flexion     = totalAngleDeg(q_corrected)
-    angle = Math.max(0, Math.min(180, 180 - flexion))
-  } else if (rawFrame.angle != null) {
-    // ESP-provided pre-computed angle (legacy JSON firmware)
-    angle = rawFrame.angle
+  if (mode === 'live') {
+    angle = rawFrame.angle ?? 0
   } else {
-    // No calibration yet — show rough uncalibrated total rotation
-    angle = Math.max(0, 180 - totalAngleDeg(q_rel_raw))
+    const q_thigh_conj = quatConjugate(rawFrame.q_thigh)
+    const q_rel_raw    = quatMultiply(q_thigh_conj, rawFrame.q_shank)
+    if (calibRef.current) {
+      const q_corrected = quatMultiply(quatConjugate(calibRef.current), q_rel_raw)
+      const flexion      = totalAngleDeg(q_corrected)
+      angle = Math.max(0, Math.min(180, 180 - flexion))
+    } else {
+      angle = Math.max(0, 180 - totalAngleDeg(q_rel_raw))
+    }
   }
 
-  const activeFrame = { ...rawFrame, angle }
+  const activeFrame  = { ...rawFrame, angle }
+  const isCalibrated = mode === 'live' ? !!rawFrame.calibrated : localIsCalibrated
 
   const handleToggle = useCallback(() => {
     setMode(m => m === 'sim' ? 'live' : 'sim')
-    // Reset calibration when switching modes
+    // Reset sim-mode calibration when switching modes (live mode's
+    // calibration lives on the ESP and is unaffected by this toggle).
     calibRef.current = null
-    setIsCalibrated(false)
+    setLocalIsCalibrated(false)
   }, [])
 
-  const handleReset = useCallback(() => setResetKey(k => k + 1), [])
+  const handleReset = useCallback(() => {
+    if (mode === 'live') {
+      fetch('/reset', { method: 'POST' }).catch(() => {})
+    }
+    setResetKey(k => k + 1)   // always clears the chart's local history
+  }, [mode])
 
   // Capture current relative quaternion as the calibration reference.
   // User should press this while the leg is fully straight.
   const handleCalibrate = useCallback(() => {
+    if (mode === 'live') {
+      fetch('/calibrate', { method: 'POST' }).catch(() => {})
+      return
+    }
     // Snapshot the current raw q_rel so we can subtract it going forward
-    const inv = quatConjugate(rawFrame.q_thigh)
-    const rel  = quatMultiply(inv, rawFrame.q_shank)
+    const { q_thigh, q_shank } = rawFrameRef.current
+    const inv = quatConjugate(q_thigh)
+    const rel = quatMultiply(inv, q_shank)
     calibRef.current = rel
-    setIsCalibrated(true)
-  }, [rawFrame.q_thigh, rawFrame.q_shank])
+    setLocalIsCalibrated(true)
+  }, [mode])
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto', position: 'relative' }}>
@@ -103,10 +127,42 @@ export default function App() {
         sessionMs={sessionMs}
       />
 
+      {/* Brief drops (WiFi hiccup, radio contention) shouldn't blank the
+          whole screen — the interpolation loop already holds the last known
+          pose smoothly, so a small non-blocking badge is enough. The full
+          blackout overlay below is reserved for "never actually got data
+          in the first place," where there's genuinely nothing to show. */}
+      {mode === 'live' && !wsConnected && wsFrame && (
+        <div style={{
+          position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)',
+          zIndex: 999, background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444',
+          border: '1px solid rgba(239, 68, 68, 0.4)', fontSize: 11,
+          fontWeight: 700, letterSpacing: '0.05em', padding: '4px 12px',
+          borderRadius: 20, pointerEvents: 'none',
+        }}>
+          ● RECONNECTING...
+        </div>
+      )}
+
+      {mode === 'live' && (
+        <div style={{
+          position: 'fixed', top: 8, right: 8, zIndex: 999,
+          background: 'rgba(0,0,0,0.6)', color: '#9ca3af',
+          fontSize: 10, fontFamily: 'monospace', padding: '4px 8px',
+          borderRadius: 6, pointerEvents: 'none',
+        }}>
+          render {renderFps}fps · sse {msgRate}/s{errRate > 0 ? ` (${errRate} bad)` : ''}
+        </div>
+      )}
+
       <div className="top-row">
         <LegModel angle={activeFrame.angle} />
         <AngleGauge angle={activeFrame.angle} />
-        <RepCounter angle={activeFrame.angle} key={`${mode}-${resetKey}`} />
+        <RepCounter
+          angle={activeFrame.angle}
+          count={mode === 'live' ? activeFrame.reps : undefined}
+          key={`${mode}-${resetKey}`}
+        />
       </div>
 
       <div style={{ marginBottom: 14 }}>
@@ -118,7 +174,7 @@ export default function App() {
         <IMURawPanel label="SHANK" q={activeFrame.q_shank} />
       </div>
 
-      {mode === 'live' && !wsConnected && (
+      {mode === 'live' && !wsConnected && !wsFrame && (
         <div style={{
           position: 'fixed',
           top: 0, left: 0, right: 0, bottom: 0,
@@ -151,8 +207,8 @@ export default function App() {
             </div>
             <h3 style={{ fontSize: 20, marginBottom: 8, fontWeight: 700 }}>Connection Lost</h3>
             <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 24, lineHeight: 1.5 }}>
-              Attempting to reconnect to the receiver at <strong style={{ color: '#fff' }}>192.168.4.1</strong>...<br/>
-              Please make sure your device is connected to the FlexTrack Wi-Fi hotspot.
+              Attempting to reconnect to <strong style={{ color: '#fff' }}>flextrack.local</strong>...<br/>
+              Please make sure your device is on the same WiFi network as the receiver.
             </p>
             <button
               onClick={() => setMode('sim')}

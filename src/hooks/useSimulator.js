@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { quatFromY, gaussian } from '../utils/quatMath'
 
-const TICK_MS = 20        // 50 Hz
+const TICK_MS = 20        // 50 Hz — sim frame generation, only while sim mode is active
+const TIMER_TICK_MS = 250 // session clock — cheap, always running regardless of mode
 const CYCLE_MS = 2000     // squat cycle period
 const NOISE_SIGMA = 1.5   // degrees
 const SPIKE_PROB = 0.001  // per tick ≈ 1 spike per 20 s
@@ -19,20 +20,30 @@ function makeFrame(t) {
   return { timestamp: t, q_thigh, q_shank }
 }
 
-export function useSimulator() {
+export function useSimulator(active = true) {
   const startRef = useRef(Date.now())
-  const [state, setState] = useState(() => {
-    const t = 0
-    return { frame: makeFrame(t), sessionMs: 0 }
-  })
+  const [frame, setFrame] = useState(() => makeFrame(0))
+  const [sessionMs, setSessionMs] = useState(0)
 
+  // Session clock: cheap, decoupled from frame generation, always runs so
+  // the session timer keeps counting whether you're in sim or live mode.
   useEffect(() => {
     const id = setInterval(() => {
-      const sessionMs = Date.now() - startRef.current
-      setState({ frame: makeFrame(sessionMs), sessionMs })
-    }, TICK_MS)
+      setSessionMs(Date.now() - startRef.current)
+    }, TIMER_TICK_MS)
     return () => clearInterval(id)
   }, [])
 
-  return state
+  // Fake-frame generation: only needed in sim mode. Without this gate the
+  // 50Hz interval kept running (and re-rendering the whole app) even while
+  // viewing live SSE data, competing with the real data and causing jank.
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => {
+      setFrame(makeFrame(Date.now() - startRef.current))
+    }, TICK_MS)
+    return () => clearInterval(id)
+  }, [active])
+
+  return { frame, sessionMs }
 }

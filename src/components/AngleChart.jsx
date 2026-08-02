@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo } from 'react'
+import { useState, useEffect, useRef, useMemo, memo } from 'react'
 
 const MAX_POINTS = 100   // 10s × 10Hz
 const CX = 500, CY = 160
@@ -12,9 +12,11 @@ const plotHeight = yMax - yMin
 const y30 = yMax - (30 / 180) * plotHeight
 const y90 = yMax - (90 / 180) * plotHeight
 
+const SAMPLE_INTERVAL_MS = 100   // 10Hz chart sampling, independent of the source frame rate
+
 export default memo(function AngleChart({ frame }) {
   const [data, setData] = useState([])
-  const tickRef = useRef(0)
+  const lastSampleRef = useRef(-Infinity)
   const svgRef = useRef(null)
   const [hoveredPoint, setHoveredPoint] = useState(null)
   const [hoverX, setHoverX] = useState(0)
@@ -22,9 +24,11 @@ export default memo(function AngleChart({ frame }) {
 
   useEffect(() => {
     if (!frame) return
-    // Throttle data to 10Hz (every 5th of 50Hz) — biggest perf win
-    tickRef.current = (tickRef.current + 1) % 5
-    if (tickRef.current !== 0) return
+    // Throttle by elapsed time, not frame count — the source rate (sim vs.
+    // WS vs. SSE) has changed before and will again, but the chart should
+    // always sample at ~10Hz regardless.
+    if (frame.timestamp - lastSampleRef.current < SAMPLE_INTERVAL_MS) return
+    lastSampleRef.current = frame.timestamp
     setData(prev => {
       const next = [...prev, { t: frame.timestamp / 1000, angle: frame.angle }]
       return next.length > MAX_POINTS ? next.slice(-MAX_POINTS) : next
@@ -35,13 +39,18 @@ export default memo(function AngleChart({ frame }) {
   const tMax = data.length > 0 ? data[data.length - 1].t : 10
   const tRange = tMax - tMin || 1
 
-  // Map data to SVG points
-  const points = data.map((d) => {
-    const x = xMin + ((d.t - tMin) / tRange) * plotWidth
-    const y = yMax - (d.angle / 180) * plotHeight
-    return `${x.toFixed(1)},${y.toFixed(1)}`
-  })
-  const pathD = points.length > 0 ? `M ${points.join(' L ')}` : ''
+  // AngleChart re-renders on every incoming frame (its `frame` prop is a
+  // new object each message, defeating memo()), but `data` itself only
+  // changes every SAMPLE_INTERVAL_MS — memoize on `data` so the point-array
+  // + path-string rebuild only happens when there's actually a new sample.
+  const pathD = useMemo(() => {
+    const points = data.map((d) => {
+      const x = xMin + ((d.t - tMin) / tRange) * plotWidth
+      const y = yMax - (d.angle / 180) * plotHeight
+      return `${x.toFixed(1)},${y.toFixed(1)}`
+    })
+    return points.length > 0 ? `M ${points.join(' L ')}` : ''
+  }, [data, tMin, tRange])
 
   const handleMouseMove = (e) => {
     if (!data || data.length === 0 || !svgRef.current) return

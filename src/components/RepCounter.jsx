@@ -7,8 +7,14 @@ const BENT_THRESHOLD     = 120  // angle must DROP below this to start a rep
 const STRAIGHT_THRESHOLD = 155  // angle must RISE above this to complete a rep
 const DEBOUNCE_MS        = 300  // ignore crossings faster than this
 
-export default memo(function RepCounter({ angle }) {
-  const [reps, setReps] = useState(0)
+// `count`, when provided, is the authoritative rep count (live mode — the
+// ESP does the actual counting so it survives a page reload). This
+// component still runs its own phase/hysteresis locally for the FLEXING/
+// EXTENDING visual either way, it just skips incrementing its own counter
+// when a server count is present.
+export default memo(function RepCounter({ angle, count }) {
+  const serverMode = count !== undefined && count !== null
+  const [localReps, setLocalReps] = useState(0)
   const [phase, setPhase] = useState('WAITING')
   const phaseRef       = useRef('WAITING')   // 'WAITING' | 'BENT'
   const lastCrossRef   = useRef(0)
@@ -26,10 +32,12 @@ export default memo(function RepCounter({ angle }) {
       // Leg has straightened back — rep complete
       phaseRef.current = 'WAITING'
       lastCrossRef.current = now
-      setReps(r => r + 1)
+      if (!serverMode) setLocalReps(r => r + 1)
       setPhase('EXTENDING')
     }
-  }, [angle])
+  }, [angle, serverMode])
+
+  const reps = serverMode ? count : localReps
 
   const phaseColor = phase === 'FLEXING'   ? '#f97316'
                    : phase === 'EXTENDING' ? '#22c55e'
